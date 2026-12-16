@@ -1,0 +1,81 @@
+@startuml sequence-search
+!theme plain
+skinparam defaultFontSize 12
+skinparam sequenceArrowThickness 1.5
+
+title Wiki — Sequence Diagram: Search API Flow\n(GET /api/search/{project_id}?q=...)
+
+actor "User" as User
+participant "SearchPanel\n(Frontend)" as FE #DDEEFF
+participant "search.py\n(API)" as API #FFE0B2
+participant "BM25Index" as BM25 #E3F2FD
+participant "VectorSearch" as VS #EDE7F6
+participant "VectorRepository\n(ChromaDB)" as VR #F3E5F5
+participant "HybridSearch\n(RRF Fusion)" as Hybrid #E8F5E9
+participant "FileRepository\n(disk)" as FR #FFF8E1
+
+== User searches ==
+
+User -> FE : type query, press Enter
+FE -> API : GET /api/search/{project_id}\n?q=<query>&top_k=10
+
+== Load all pages for BM25 ==
+
+API -> FR : rglob("wiki/**/*.md")
+FR --> API : list of .md paths
+
+loop each .md file
+  API -> FR : read + parse_frontmatter(content)
+  FR --> API : {path, title, body}
+end
+
+API -> BM25 : BM25Index.build(pages)
+
+== Try Hybrid Search ==
+
+API -> Hybrid : search(query, top_k=10)
+
+  ' BM25 branch
+  Hybrid -> BM25 : search(query, top_k=20)
+  BM25 -> BM25 : tokenize(query)\n[Unicode-aware, diacritic-normalized]
+  BM25 -> BM25 : score = BM25(token) + PHRASE_BONUS + FILENAME_BONUS
+  BM25 --> Hybrid : ranked list A (BM25 scores)
+
+  ' Vector branch
+  Hybrid -> VS : search(query_embedding, top_k=20)
+  VS -> VS : try embed_fn(query)
+
+  alt embed_fn configured (model available)
+    VS -> VR : query ChromaDB\n(cosine similarity, k=60)
+    VR --> VS : raw chunks with scores
+    VS -> VS : group by page_id\n(max-pool score per page)
+    VS --> Hybrid : ranked list B (vector scores)
+    Hybrid -> Hybrid : RRF Fusion\nscore = Σ 1/(60 + rank_i)\nfor each list i
+    Hybrid --> API : fused & ranked results
+  else embed_fn not configured (current state)
+    VS --> Hybrid : raise NotImplementedError
+    Hybrid -> Hybrid : fallback: use BM25 results only
+    Hybrid --> API : BM25-only ranked results
+  end
+
+== Return results ==
+
+API --> FE : JSON list[SearchResult]\n[{path, title, snippet, score, title_match}]
+FE --> User : display search results\n(click → open page in tab)
+
+== Key notes ==
+note over BM25
+  BM25 v2 (after fix):
+  - Unicode tokenizer (handles Vietnamese diacritics)
+  - Strip diacritics: "Hàng" → "hang"
+  - Phrase bonus (with + without diacritics)
+  - Filename exact-match bonus (+200)
+end note
+
+note over VS, VR
+  Vector search currently: no embed_fn configured.
+  ChromaDB exists but search always falls back to BM25.
+  To enable: configure an embed model in the project config.
+end note
+
+@enduml

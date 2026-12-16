@@ -1,0 +1,85 @@
+@startuml sequence-chat
+!theme plain
+skinparam defaultFontSize 12
+skinparam sequenceArrowThickness 1.5
+skinparam ParticipantBorderColor #888888
+skinparam ParticipantBackgroundColor #FAFAFA
+
+title Wiki — Sequence Diagram: Chat Query Flow\n(POST /api/chat — SSE streaming)
+
+actor "User" as User
+participant "ChatPanel\n(Frontend)" as FE #DDEEFF
+participant "chat.py\n(API)" as API #FFE0B2
+participant "_auto_context()" as AutoCtx #E8F5E9
+participant "BM25Index" as BM25 #E3F2FD
+participant "FileRepository\n(disk)" as FR #F3E5F5
+participant "LLM Provider\n(Copilot / OpenAI)" as LLM #EDE7F6
+
+== User sends message ==
+
+User -> FE : type message & press Send
+FE -> API : POST /api/chat\n{project_id, messages, provider?, model?}
+
+== Load project config ==
+
+API -> API : load project config\n(provider, model, llm.account)
+
+== Detect special commands ==
+
+alt Message matches "ingest <filename>"
+  API -> FR : find file in project
+  API -> API : enqueue ingest task\n(via IngestQueue)
+  API --> FE : SSE: "Ingesting file..."
+else Message is a greeting
+  API -> API : detect greeting\n(is_greeting())
+  note right: skip context building,\nreply directly
+else Normal query
+  API -> AutoCtx : _auto_context(project_path, last_user_msg)
+
+  == Build baseline context ==
+
+  AutoCtx -> FR : read hot.md (max 3000 chars)
+  FR --> AutoCtx : content or None
+  AutoCtx -> FR : read index.md (max 3000 chars)
+  FR --> AutoCtx : content or None
+  AutoCtx -> FR : read overview.md (max 3000 chars)
+  FR --> AutoCtx : content or None
+
+  == BM25 keyword retrieval ==
+
+  AutoCtx -> FR : rglob("wiki/**/*.md")
+  FR --> AutoCtx : list of all .md files
+  AutoCtx -> AutoCtx : parse frontmatter + extract title\nfor each .md file
+  AutoCtx -> BM25 : BM25Index.build(all_pages)
+  AutoCtx -> BM25 : search(query, top_k=4)
+  BM25 --> AutoCtx : top-4 relevant pages (by BM25 score)
+  AutoCtx -> FR : read content of top-4 pages\n(max 1500 chars each)
+  FR --> AutoCtx : page contents
+  AutoCtx --> API : context_parts: [(path, snippet), ...]
+
+  == Build system prompt ==
+
+  API -> API : build system_prompt\nwith injected wiki context snippets
+end
+
+== Stream LLM response ==
+
+API -> LLM : chat_complete(messages + context)\nstream=True
+LLM --> API : token stream (SSE chunks)
+
+loop each token chunk
+  API --> FE : SSE event: "data: <chunk>"
+  FE -> FE : append token to chat bubble
+end
+
+API --> FE : SSE event: "[DONE]"
+FE --> User : display complete response
+
+== Key notes ==
+note over API, BM25
+  Does NOT use vector embedding for chat retrieval.
+  BM25 reads .md files directly from disk on each request.
+  ChromaDB is NOT queried in this chat flow.
+end note
+
+@enduml

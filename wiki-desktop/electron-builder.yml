@@ -1,0 +1,95 @@
+appId: com.wiki.desktop
+productName: Wiki
+copyright: Copyright © 2026
+compression: maximum
+
+# ── macOS ─────────────────────────────────────────────────────────────────────
+mac:
+  target:
+    - target: dmg
+      arch: [arm64]
+  category: public.app-category.productivity
+  darkModeSupport: true
+  icon: assets/icon.icns
+
+dmg:
+  title: Wiki Installer
+  contents:
+    - x: 130
+      y: 220
+    - x: 410
+      y: 220
+      type: link
+      path: /Applications
+
+# ── Linux ─────────────────────────────────────────────────────────────────────
+linux:
+  target:
+    - target: AppImage
+      arch: [x64, arm64]
+    - target: deb
+      arch: [x64]
+    - target: rpm
+      arch: [x64]
+  category: Utility
+  synopsis: LLM-powered Wiki for your codebase
+  icon: assets/icons
+
+# ── Windows ──────────────────────────────────────────────────────────────────
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: assets/icon.ico
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Wiki
+  # Custom NSIS script: kills processes + cleans up userData on uninstall
+  include: assets/installer.nsh
+
+# ── Files ─────────────────────────────────────────────────────────────────────
+files:
+  - dist/**/*
+  - build/**/*
+
+extraResources:
+  - from: assets
+    to: assets
+    filter:
+      - tray-icon.png
+      - tray-icon@2x.png
+      - icon.ico
+      - icon.png
+  - from: ../
+    to: wiki_src
+    filter:
+      - wiki/**
+      - pyproject.toml
+      - "!**/__pycache__"
+      - "!**/*.pyc"
+      - "!.env"
+      - "!config.json"
+      # Exclude large directories/files that are not needed
+      - "!wiki/data/**"
+      - "!wiki/models/**"
+      - "!wiki/logs/**"
+      - "!wiki/notebooks/**"
+      - "!wiki/media/**"
+      - "!wiki/venv/**"
+      - "!wiki/.git/**"
+      - "!wiki/.DS_Store"
+      - "!wiki/**/*.log"
+      - "!wiki/**/*.csv"
+      - "!wiki/**/*.ipynb"
+      - "!wiki/**/*.md"
+      - "!wiki/**/*.pdf"
+      - "!wiki/**/*.jpg"
+      - "!wiki/**/*.png"
+      - "!wiki/**/*.mp4"
+      - "!wiki/**/*.zip"
+
+asar: true

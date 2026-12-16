@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self' 'unsafe-inline'; img-src 'self' data:" />
+  <title>Wiki — First-time Setup</title>
+  <style>
+    :root,
+    [data-theme="dark"] {
+      --bg: #1a1a1a;
+      --surface: #202020;
+      --surface2: #2a2a2a;
+      --border: #2d2d2d;
+      --text: #dcddde;
+      --text-dim: #888;
+      --accent: #705dcf;
+      --accent-hover: #7c6bde;
+      --success: #4caf50;
+      --error: #f44336;
+      --warn: #ff9800;
+      --step-pending: #555;
+      --step-active: #705dcf;
+      --step-done: #4caf50;
+      --step-error: #f44336;
+      --link-color: #a78bfa;
+      --error-box-bg: rgba(244,67,54,.1);
+    }
+
+    [data-theme="light"] {
+      --bg: #f5f5f5;
+      --surface: #ffffff;
+      --surface2: #ebebeb;
+      --border: #d4d4d4;
+      --text: #2e2e2e;
+      --text-dim: #6b6b6b;
+      --accent: #705dcf;
+      --accent-hover: #5e4db8;
+      --success: #16a34a;
+      --error: #dc2626;
+      --warn: #d97706;
+      --step-pending: #aaa;
+      --step-active: #705dcf;
+      --step-done: #16a34a;
+      --step-error: #dc2626;
+      --link-color: #705dcf;
+      --error-box-bg: rgba(220,38,38,.08);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 32px 24px;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 460px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 28px 28px 24px;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+
+    .logo-icon {
+      width: 36px;
+      height: 36px;
+      background: var(--accent);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    h1 {
+      font-size: 20px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .subtitle {
+      font-size: 13px;
+      color: var(--text-dim);
+      margin-bottom: 28px;
+      line-height: 1.5;
+    }
+
+    /* ── Step list ── */
+    .steps {
+      list-style: none;
+      margin-bottom: 20px;
+    }
+
+    .step {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .step:last-child { border-bottom: none; }
+
+    .step-icon {
+      width: 20px;
+      height: 20px;
+      flex-shrink: 0;
+      margin-top: 1px;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .step-body { flex: 1; min-width: 0; }
+
+    .step-label {
+      font-size: 13px;
+      color: var(--text-dim);
+      transition: color .2s;
+    }
+
+    .step-detail {
+      font-size: 11px;
+      color: var(--text-dim);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .step.active   .step-label  { color: var(--text); }
+    .step.done     .step-label  { color: var(--success); }
+    .step.error    .step-label  { color: var(--error); }
+
+    /* spinner */
+    @keyframes spin { to { transform: rotate(360deg); } }
+      .spinner {
+      display: inline-block;
+      width: 14px;
+      height: 14px;
+      border: 2px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+    }
+
+    /* ── Error box ── */
+    .error-box {
+      background: var(--error-box-bg);
+      border: 1px solid var(--error);
+      border-radius: 6px;
+      padding: 12px 14px;
+      font-size: 12px;
+      line-height: 1.6;
+      color: var(--error);
+      white-space: pre-wrap;
+      margin-bottom: 16px;
+      display: none;
+    }
+
+    /* ── Buttons ── */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 20px;
+      border: none;
+      border-radius: 4px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background .15s, opacity .15s;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+      width: 100%;
+      justify-content: center;
+      border-radius: 6px;
+    }
+
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+    .btn-primary:disabled { opacity: .5; cursor: not-allowed; }
+
+    .btn-secondary {
+      background: var(--surface2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+
+    .btn-secondary:hover:not(:disabled) { opacity: .85; }
+
+    .actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 4px;
+    }
+
+    .req-note {
+      font-size: 11.5px;
+      color: var(--text-dim);
+      text-align: center;
+      margin-top: 12px;
+      line-height: 1.5;
+    }
+
+    .req-note a {
+      color: var(--link-color);
+      text-decoration: none;
+    }
+  </style>
+</head>
+<body>
+<div class="card">
+  <div class="logo">
+    <div class="logo-icon">W</div>
+    <h1>Wiki</h1>
+  </div>
+  <p class="subtitle">On first launch, a Python environment needs to be set up.<br>
+     This process only happens once (2–5 minutes).</p>
+
+  <ul class="steps" id="steps">
+    <li class="step" data-key="python">
+      <span class="step-icon">○</span>
+      <div class="step-body">
+        <div class="step-label">Find Python 3.11+</div>
+        <div class="step-detail"></div>
+      </div>
+    </li>
+    <li class="step" data-key="venv">
+      <span class="step-icon">○</span>
+      <div class="step-body">
+        <div class="step-label">Create virtual environment</div>
+        <div class="step-detail" id="venvPathDetail"></div>
+      </div>
+    </li>
+    <li class="step" data-key="pip">
+      <span class="step-icon">○</span>
+      <div class="step-body">
+        <div class="step-label">Upgrade pip</div>
+        <div class="step-detail"></div>
+      </div>
+    </li>
+    <li class="step" data-key="packages">
+      <span class="step-icon">○</span>
+      <div class="step-body">
+        <div class="step-label">Install packages</div>
+        <div class="step-detail"></div>
+      </div>
+    </li>
+    <li class="step" data-key="done">
+      <span class="step-icon">○</span>
+      <div class="step-body">
+        <div class="step-label">Completed</div>
+        <div class="step-detail"></div>
+      </div>
+    </li>
+  </ul>
+
+  <div class="error-box" id="errorBox"></div>
+
+  <div class="actions">
+    <button class="btn btn-primary" id="installBtn" onclick="startInstall()">
+      Start setup
+    </button>
+  </div>
+
+  <p class="req-note">
+    Requirement: Python 3.11+ must be installed.<br>
+    <a href="#" onclick="openPythonSite()">Download Python at python.org</a>
+  </p>
+</div>
+
+<script>
+  const api = window.wikiDesktop
+
+  // Apply saved theme
+  ;(function() {
+    const t = localStorage.getItem('wiki-theme') || 'dark'
+    document.documentElement.setAttribute('data-theme', t)
+  })()
+
+  // Map step key from the progress message
+  const STEP_MAP = {
+    'Find Python 3.11+...':                    'python',
+    'Create virtual environment...':            'venv',
+    'Upgrade pip...':                          'pip',
+    'Install packages (this may take a few minutes)...': 'packages',
+    'Install packages...':                     'packages',
+    'Completed!':                              'done',
+  }
+
+  let installing = false
+
+  function stepEl(key) {
+    return document.querySelector(`.step[data-key="${key}"]`)
+  }
+
+  function setStepState(key, state, detail) {
+    const el = stepEl(key)
+    if (!el) return
+    el.classList.remove('active', 'done', 'error')
+    if (state) el.classList.add(state)
+
+    const iconEl = el.querySelector('.step-icon')
+    const detailEl = el.querySelector('.step-detail')
+
+    switch (state) {
+      case 'active':
+        iconEl.innerHTML = '<span class="spinner"></span>'
+        break
+      case 'done':
+        iconEl.textContent = '✓'
+        break
+      case 'error':
+        iconEl.textContent = '✕'
+        break
+      default:
+        iconEl.textContent = '○'
+    }
+
+    // If it's the venv step, clearly show the venv path
+    if (key === 'venv' && detail) {
+      document.getElementById('venvPathDetail').textContent = detail
+    } else if (detail !== undefined) {
+      detailEl.textContent = detail || ''
+    }
+  }
+
+  function showError(msg) {
+    const el = document.getElementById('errorBox')
+    el.textContent = msg
+    el.style.display = 'block'
+    document.getElementById('installBtn').disabled = false
+    document.getElementById('installBtn').textContent = 'Retry'
+    installing = false
+  }
+
+  function onProgress(p) {
+    const key = STEP_MAP[p.step]
+    if (!key) return
+
+    if (p.done) {
+      setStepState(key, 'done', p.detail || '')
+    } else {
+      // Active: make previous steps done if they aren't yet
+      const ORDER = ['python', 'venv', 'pip', 'packages', 'done']
+      const idx = ORDER.indexOf(key)
+      for (let i = 0; i < idx; i++) {
+        const el = stepEl(ORDER[i])
+        if (el && !el.classList.contains('done')) {
+          setStepState(ORDER[i], 'done')
+        }
+      }
+      setStepState(key, 'active', p.detail || '')
+    }
+  }
+
+  async function startInstall() {
+    if (installing) return
+    installing = true
+
+    document.getElementById('installBtn').disabled = true
+    document.getElementById('installBtn').textContent = 'Installing...'
+    document.getElementById('errorBox').style.display = 'none'
+
+    api.onSetupProgress(onProgress)
+
+    const result = await api.runSetup()
+    if (!result.ok) {
+      // Mark current active step as error
+      document.querySelectorAll('.step.active').forEach(el => {
+        const key = el.getAttribute('data-key')
+        setStepState(key, 'error')
+      })
+      showError(result.error || 'Unknown error.')
+    }
+    // On success, main process closes this window and opens the main app
+  }
+
+  function openPythonSite() {
+    api.openExternal('https://www.python.org/downloads/')
+  }
+</script>
+</body>
+</html>

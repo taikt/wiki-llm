@@ -1,0 +1,28 @@
+{
+  "name": "wiki-desktop",
+  "version": "1.0.0",
+  "description": "LLM Wiki — cross-platform desktop app (macOS, Linux, Windows)",
+  "main": "dist/electron/main.js",
+  "private": true,
+  "scripts": {
+    "compile": "tsc -p tsconfig.json && node -e \"require('fs').cpSync('renderer', 'dist/renderer', {recursive:true})\"",
+    "build:web": "cd ../web && npm install && npm run build",
+    "build:mac": "npm run build:web && npm run compile && electron-builder --mac --config electron-builder.yml",
+    "build:linux": "npm run build:web && npm run compile && electron-builder --linux --config electron-builder.yml",
+    "build:win": "npm run build:web && npm run compile && node -e \"const fs=require('fs');['dist/wiki-desktop-1.0.0-x64.nsis.7z','dist/wiki-desktop-1.0.0-x64.nsis.7z.blockmap'].forEach(f=>{try{fs.unlinkSync(f)}catch{}})\" && electron-builder --win --config electron-builder.yml",
+    "build:all": "npm run build:web && npm run compile && electron-builder --mac --linux --win --config electron-builder.yml",
+    "build": "npm run build:web && npm run build:mac",
+    "dev": "npm run compile && WIKI_DEV=1 electron dist/electron/main.js",
+    "dev:win": "npm run compile && set WIKI_DEV=1 && electron dist/electron/main.js"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "7zip-bin": "^5.2.0",
+    "electron": "^31.0.0",
+    "electron-builder": "^24.0.0",
+    "typescript": "^5.4.0"
+  },
+  "dependencies": {
+    "electron-store": "^10.0.0"
+  }
+}

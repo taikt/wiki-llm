@@ -1,0 +1,75 @@
+{
+  "name": "wiki-vscode",
+  "displayName": "LLM Wiki",
+  "description": "LLM-powered wiki sidebar — search, chat, graph, review",
+  "version": "0.1.0",
+  "publisher": "llm-wiki",
+  "license": "MIT",
+  "engines": { "vscode": "^1.90.0" },
+  "categories": ["Other", "AI"],
+  "keywords": ["wiki", "llm", "ai", "knowledge base"],
+  "activationEvents": ["onStartupFinished"],
+  "main": "./out/extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "wiki-sidebar",
+          "title": "LLM Wiki",
+          "icon": "media/icon-sidebar.svg"
+        }
+      ]
+    },
+    "views": {
+      "wiki-sidebar": [
+        {
+          "id": "wiki.mainView",
+          "type": "webview",
+          "name": "Wiki",
+          "contextualTitle": "LLM Wiki"
+        }
+      ]
+    },
+    "commands": [
+      { "command": "wiki.openPanel",   "title": "Open Wiki Panel",   "category": "Wiki" },
+      { "command": "wiki.search",      "title": "Search Wiki",       "category": "Wiki" },
+      { "command": "wiki.chat",        "title": "Chat with Wiki",    "category": "Wiki" },
+      { "command": "wiki.ingestFile",  "title": "Ingest Current File into Wiki", "category": "Wiki" }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "wiki.ingestFile",
+          "group": "wiki@1",
+          "when": "editorIsOpen"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "LLM Wiki",
+      "properties": {
+        "wiki.serverUrl": {
+          "type": "string",
+          "default": "http://localhost:8765",
+          "description": "Wiki FastAPI server URL"
+        },
+        "wiki.defaultProjectId": {
+          "type": "string",
+          "default": "",
+          "description": "Default project ID to use"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "package": "vsce package"
+  },
+  "devDependencies": {
+    "@types/vscode": "^1.90.0",
+    "@types/node": "^20.0.0",
+    "typescript": "^5.4.0"
+  }
+}

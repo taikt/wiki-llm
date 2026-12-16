@@ -1,0 +1,143 @@
+@startuml sequence-ingest
+!theme plain
+skinparam defaultFontSize 12
+skinparam sequenceArrowThickness 1.5
+
+title Wiki — Sequence Diagram: Ingest Pipeline\n(POST /api/ingest → background worker)
+
+actor "User" as User
+participant "IngestPanel /\nFileExplorer\n(Frontend)" as FE #DDEEFF
+participant "ingest.py\n(API)" as API #FFE0B2
+participant "IngestQueue\n(asyncio.Queue)" as IQ #FCE4EC
+participant "IngestPipeline" as IPipe #FFF8E1
+participant "LLM Provider\n(Stage1 + Stage2)" as LLM #EDE7F6
+participant "EmbeddingPipeline" as EP #E8F5E9
+participant "VectorRepository\n(ChromaDB)" as VR #F3E5F5
+participant "FileRepository\n(disk)" as FR #E3F2FD
+participant "IngestCache" as Cache #ECEFF1
+
+== Trigger Ingest ==
+
+User -> FE : right-click file → Ingest\nor drag & drop source file
+FE -> API : POST /api/ingest\n{project_id, source_path, force?}
+
+API -> API : create IngestTask\n(task_id, project_id, source_path)
+API -> IQ  : enqueue(task)
+IQ --> API : task queued
+API --> FE : 200 {queued: true, task_id: "ingest-xxxx"}
+
+FE -> FE : poll GET /api/ingest/task/{task_id}\nevery 2s for status
+
+== Background Worker ==
+
+IQ -> IPipe : pop task → run(task)
+
+== Stage 0: Read & Sanitize ==
+
+IPipe -> FR : read source file
+FR --> IPipe : raw bytes / text
+
+alt PDF / DOCX / image
+  IPipe -> IPipe : FileExtractor / PDFExtractor\n(convert to plain text)
+end
+
+IPipe -> IPipe : sanitize_ingest_content()\n(strip dangerous HTML, limit size)
+
+== Stage 0.5: Cache Check ==
+
+IPipe -> Cache : get_hash(source_path)
+Cache --> IPipe : cached_hash or None
+
+alt hash unchanged AND force=False
+  IPipe --> IQ : skip (already ingested)
+  note right: Status → "done" immediately
+end
+
+== Stage 1: LLM Analyze ==
+
+IPipe -> LLM : chat_complete(Stage1 system prompt\n+ source content)
+note right of LLM
+  Stage1 prompt:
+  Analyze content → return JSON:
+  {summary, entities, topics, language}
+end note
+LLM --> IPipe : {summary, entities, topics, language}
+
+== Stage 2: LLM Generate Wiki Pages ==
+
+IPipe -> IPipe : build Stage2 prompt\n(+ language_directive)
+IPipe -> LLM : chat_complete(Stage2 system prompt\n+ source + Stage1 analysis)
+note right of LLM
+  Stage2 prompt:
+  Generate wiki pages as
+  ---FILE: wiki/path.md---
+  ...content...
+  ---END FILE---
+  blocks
+end note
+LLM --> IPipe : raw text with FILE blocks
+
+== Parse & Validate ==
+
+IPipe -> IPipe : parse_file_blocks(raw_text)\n→ list of ParsedFile {path, content}
+
+loop each ParsedFile
+  IPipe -> IPipe : is_safe_ingest_path(path)\n(must be under wiki/, no ../escape)
+  alt unsafe path
+    IPipe -> IPipe : skip + log warning
+  end
+end
+
+== Write Wiki Pages ==
+
+loop each valid ParsedFile
+  IPipe -> IPipe : sanitize_wiki_page_content(content)
+  IPipe -> FR : write file to project/wiki/{path}
+  FR --> IPipe : ok
+end
+
+== Embed Pages (RAG store) ==
+
+loop each written page
+  IPipe -> EP : run(page_id, content, project_path)
+  EP -> EP : chunk_markdown(content)\n→ list[Chunk] (by heading/size)
+  EP -> LLM : embed(texts: list[str])\n→ list[list[float]]
+  note right of LLM
+    Embedding model (if configured).
+    Auto-halve retry if chunk too large.
+  end note
+  LLM --> EP : embeddings
+  EP -> VR : upsert_chunks(page_id, chunks,\nembeddings, metadata)
+  VR --> EP : ok (ChromaDB persisted)
+end
+
+== Enrich Wikilinks ==
+
+IPipe -> FR : scan written .md files for [[WikiLinks]]
+IPipe -> FR : update link targets if page moved/renamed
+
+== Finalize ==
+
+IPipe -> Cache : update_hash(source_path, new_hash)
+IPipe -> IPipe : status → "done"
+
+FE -> API : GET /api/ingest/task/{task_id}
+API --> FE : {status: "done"}
+FE --> User : show "Ingest complete" notification
+
+== Key notes ==
+note over IPipe, LLM
+  Ingest uses the LLM twice:
+  1. Stage1: analyze source → structured JSON
+  2. Stage2: sinh wiki pages (Markdown + FILE blocks)
+  → this is "knowledge transformation", not RAG retrieval
+end note
+
+note over EP, VR
+  EmbeddingPipeline: chunk → embed → ChromaDB
+  = the step that creates the vector store for RAG
+  But chat does NOT query ChromaDB (uses BM25 instead).
+  → ChromaDB is currently only used by the Search API (if embed_fn is configured).
+end note
+
+@enduml

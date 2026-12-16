@@ -1,0 +1,154 @@
+@startuml component-diagram
+!theme plain
+skinparam defaultFontSize 13
+skinparam componentStyle rectangle
+skinparam packageStyle rectangle
+skinparam arrowThickness 1.5
+skinparam ArrowColor #555555
+
+title Wiki — Component Diagram\n(Overall Architecture)
+
+' ═══════════════════════════════════════════════
+' FRONTEND
+' ═══════════════════════════════════════════════
+package "Frontend (React + Vite, port 5173)" #E8F4FD {
+
+  package "Pages / Panels" #DDEEFF {
+    component [PagesPage\n(TabBar + PageViewer)] as PP
+    component [GraphPage\n(wiki graph)] as GP
+    component [ChatPanel\n(streaming chat)] as CP
+    component [SearchPanel] as SP
+    component [IngestPanel] as IP
+  }
+
+  component [FileExplorer\n(sidebar)] as FE
+
+  component [useWikiStore\n(Zustand state)] as Store #FFFACD
+
+  FE     --> Store : dispatch
+  PP     --> Store : dispatch
+  GP     --> Store : dispatch
+  CP     --> Store : dispatch
+  SP     --> Store : dispatch
+  IP     --> Store : dispatch
+}
+
+' ═══════════════════════════════════════════════
+' BACKEND
+' ═══════════════════════════════════════════════
+package "Backend (FastAPI + Uvicorn, port 8765)" #FFF3E0 {
+
+  ' API Layer
+  package "API Layer" #FFE0B2 {
+    component [projects.py\n/api/projects] as APIProj
+    component [wiki.py\n/api/wiki/{id}/pages] as APIWiki
+    component [chat.py\n/api/chat (SSE)] as APIChat
+    component [search.py\n/api/search/{id}] as APISearch
+    component [ingest.py\n/api/ingest] as APIIngest
+    component [graph.py\n/api/graph/{id}] as APIGraph
+    component [hotcache.py\n/api/hotcache] as APIHot
+  }
+
+  ' Services
+  package "Services" #FFF8E1 {
+
+    package "Chat Context" #E8F5E9 {
+      component [_auto_context()\n(BM25-based retrieval)] as AutoCtx
+      note right of AutoCtx
+        1. Load baseline pages\n   (hot.md, index.md, overview.md)
+        2. Scan all wiki .md files
+        3. BM25 search top-K pages
+        4. Inject as system context
+      end note
+    }
+
+    package "Search" #E3F2FD {
+      component [BM25Index\n(keyword search)] as BM25
+      component [VectorSearch\n(ChromaDB cosine)] as VS
+      component [HybridSearch\n(RRF Fusion)] as Hybrid
+      Hybrid --> BM25  : rank list A
+      Hybrid --> VS    : rank list B\n(if embed configured)
+    }
+
+    package "Ingest" #FCE4EC {
+      component [IngestQueue\n(asyncio.Queue)] as IQ
+      component [IngestPipeline\n(Stage1 + Stage2 LLM)] as IPipe
+      IQ --> IPipe : pop task
+    }
+
+    package "Embedding" #EDE7F6 {
+      component [EmbeddingPipeline\n(chunk → embed → upsert)] as EP
+      component [chunk_markdown\n(Markdown splitter)] as Chunker
+      EP --> Chunker : split content
+    }
+  }
+
+  ' LLM Layer
+  package "LLM Layer" #ECEFF1 {
+    component [LLM Registry\ncreate_provider()] as LLMR
+    component [Copilot\nProvider] as CopilotP
+    LLMR --> CopilotP
+  }
+
+  ' Infrastructure
+  package "Infrastructure" #F3E5F5 {
+    component [ProjectStore\n(projects metadata)] as PS
+    component [VectorRepository\n(ChromaDB client)] as VR
+    component [FileRepository\n(file R/W)] as FR
+    component [IngestCache\n(hash-based skip)] as IC
+  }
+}
+
+' ═══════════════════════════════════════════════
+' STORAGE
+' ═══════════════════════════════════════════════
+package "Storage" #F5F5F5 {
+  database "Markdown Files\nproject/wiki/**/*.md" as MD
+  database "ChromaDB\nproject/.llm-wiki/chroma/" as Chroma
+  database "Ingest Cache\nproject/.llm-wiki/ingest_cache.json" as Cache
+  database "Project Config\n~/.config/wiki/" as Config
+}
+
+' ═══════════════════════════════════════════════
+' CONNECTIONS — Frontend → Backend
+' ═══════════════════════════════════════════════
+Store --> APIProj   : REST CRUD
+Store --> APIWiki   : REST read/write pages
+Store --> APIGraph  : REST
+Store --> APIHot    : REST
+CP    --> APIChat   : POST /api/chat\n(SSE stream)
+SP    --> APISearch : GET /api/search/{id}?q=
+IP    --> APIIngest : POST /api/ingest
+
+' ═══════════════════════════════════════════════
+' CONNECTIONS — API → Services
+' ═══════════════════════════════════════════════
+APIChat   --> AutoCtx  : build context
+APISearch --> Hybrid   : search(q, top_k)
+APIIngest --> IQ       : enqueue(task)
+APIWiki   --> FR       : read/write .md
+APIGraph  --> FR       : read .md (wikilinks)
+
+' Chat context
+AutoCtx --> BM25 : build & search
+AutoCtx --> FR   : read baseline pages
+
+' Ingest → downstream
+IPipe --> LLMR : Stage1 (analyze)\nStage2 (generate pages)
+IPipe --> EP   : embed generated pages
+IPipe --> FR   : write .md files
+IPipe --> IC   : check/update cache
+
+' Embedding → infra
+EP --> VR : upsert chunks + embeddings
+
+' Infrastructure → storage
+PS  --> Config
+VR  --> Chroma
+FR  --> MD
+IC  --> Cache
+
+' Search infrastructure
+VS  --> VR : query embedding
+
+@enduml
